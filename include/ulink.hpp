@@ -150,15 +150,17 @@ namespace ulink {
         void insertAfter(Node<value_type>& pos, reference node);
         void insertBefore(Node<value_type>& pos, reference node);
 
-        Node<value_type> mStartNode;
-        Node<value_type> mEndNode;
+        // Circular sentinel : next is the first node and prev the last one.
+        // Both designate the sentinel itself when the list is empty, so a
+        // linked node always has two valid neighbours.
+        Node<value_type> mSentinel;
 
     };
 
     template<typename node_t>
     constexpr List<node_t>::List() {
-        mStartNode.next = &mEndNode;
-        mEndNode.prev = &mStartNode;
+        mSentinel.next = &mSentinel;
+        mSentinel.prev = &mSentinel;
     }
 
     template<typename node_t>
@@ -168,34 +170,34 @@ namespace ulink {
             return;
         }
 
-        auto* lhsFirst = lhs.mStartNode.next;
-        auto* lhsLast = lhs.mEndNode.prev;
-        auto* rhsFirst = rhs.mStartNode.next;
-        auto* rhsLast = rhs.mEndNode.prev;
+        auto* lhsFirst = lhs.mSentinel.next;
+        auto* lhsLast = lhs.mSentinel.prev;
+        auto* rhsFirst = rhs.mSentinel.next;
+        auto* rhsLast = rhs.mSentinel.prev;
 
-        const bool lhsEmpty = (lhsFirst == &lhs.mEndNode);
-        const bool rhsEmpty = (rhsFirst == &rhs.mEndNode);
+        const bool lhsEmpty = (lhsFirst == &lhs.mSentinel);
+        const bool rhsEmpty = (rhsFirst == &rhs.mSentinel);
 
         if (rhsEmpty) {
-            lhs.mStartNode.next = &lhs.mEndNode;
-            lhs.mEndNode.prev = &lhs.mStartNode;
+            lhs.mSentinel.next = &lhs.mSentinel;
+            lhs.mSentinel.prev = &lhs.mSentinel;
         }
         else {
-            lhs.mStartNode.next = rhsFirst;
-            lhs.mEndNode.prev = rhsLast;
-            rhsFirst->prev = &lhs.mStartNode;
-            rhsLast->next = &lhs.mEndNode;
+            lhs.mSentinel.next = rhsFirst;
+            lhs.mSentinel.prev = rhsLast;
+            rhsFirst->prev = &lhs.mSentinel;
+            rhsLast->next = &lhs.mSentinel;
         }
 
         if (lhsEmpty) {
-            rhs.mStartNode.next = &rhs.mEndNode;
-            rhs.mEndNode.prev = &rhs.mStartNode;
+            rhs.mSentinel.next = &rhs.mSentinel;
+            rhs.mSentinel.prev = &rhs.mSentinel;
         }
         else {
-            rhs.mStartNode.next = lhsFirst;
-            rhs.mEndNode.prev = lhsLast;
-            lhsFirst->prev = &rhs.mStartNode;
-            lhsLast->next = &rhs.mEndNode;
+            rhs.mSentinel.next = lhsFirst;
+            rhs.mSentinel.prev = lhsLast;
+            lhsFirst->prev = &rhs.mSentinel;
+            lhsLast->next = &rhs.mSentinel;
         }
     }
 
@@ -206,42 +208,42 @@ namespace ulink {
 
     template<typename node_t>
     typename List<node_t>::iterator List<node_t>::begin() {
-        return iterator(mStartNode.next);
+        return iterator(mSentinel.next);
     }
 
     template<typename node_t>
     typename List<node_t>::iterator List<node_t>::end() {
-        return iterator(&mEndNode);
+        return iterator(&mSentinel);
     }
 
     template<typename node_t>
     typename List<node_t>::const_iterator List<node_t>::begin() const {
-        return const_iterator(mStartNode.next);
+        return const_iterator(mSentinel.next);
     }
 
     template<typename node_t>
     typename List<node_t>::const_iterator List<node_t>::end() const {
-        return const_iterator(&mEndNode);
+        return const_iterator(&mSentinel);
     }
 
     template<typename node_t>
     typename List<node_t>::reverse_iterator List<node_t>::rbegin() {
-        return reverse_iterator(mEndNode.prev);
+        return reverse_iterator(mSentinel.prev);
     }
 
     template<typename node_t>
     typename List<node_t>::reverse_iterator List<node_t>::rend() {
-        return reverse_iterator(&mStartNode);
+        return reverse_iterator(&mSentinel);
     }
 
     template<typename node_t>
     typename List<node_t>::const_reverse_iterator List<node_t>::rbegin() const {
-        return const_reverse_iterator(mEndNode.prev);
+        return const_reverse_iterator(mSentinel.prev);
     }
 
     template<typename node_t>
     typename List<node_t>::const_reverse_iterator List<node_t>::rend() const {
-        return const_reverse_iterator(&mStartNode);
+        return const_reverse_iterator(&mSentinel);
     }
 
     template<typename node_t>
@@ -249,7 +251,7 @@ namespace ulink {
         if (empty()) {
             std::raise(SIGSEGV);
         }
-        return static_cast<node_t&>(*mStartNode.next);
+        return static_cast<node_t&>(*mSentinel.next);
     }
 
     template<typename node_t>
@@ -257,7 +259,7 @@ namespace ulink {
         if (empty()) {
             std::raise(SIGSEGV);
         }
-        return static_cast<node_t&>(*mEndNode.prev);
+        return static_cast<node_t&>(*mSentinel.prev);
     }
 
     template<typename node_t>
@@ -265,7 +267,7 @@ namespace ulink {
         if (empty()) {
             std::raise(SIGSEGV);
         }
-        return static_cast<const node_t&>(*mStartNode.next);
+        return static_cast<const node_t&>(*mSentinel.next);
     }
 
     template<typename node_t>
@@ -273,14 +275,14 @@ namespace ulink {
         if (empty()) {
             std::raise(SIGSEGV);
         }
-        return static_cast<const node_t&>(*mEndNode.prev);
+        return static_cast<const node_t&>(*mSentinel.prev);
     }
 
     template<typename node_t>
     typename List<node_t>::size_type List<node_t>::size() const {
         size_type outSize = 0;
-        auto* n = mStartNode.next;
-        while (n != &mEndNode) {
+        auto* n = mSentinel.next;
+        while (n != &mSentinel) {
             outSize++;
             n = n->next;
         }
@@ -289,13 +291,13 @@ namespace ulink {
 
     template<typename node_t>
     bool List<node_t>::empty() const {
-        return (mStartNode.next == &mEndNode);
+        return (mSentinel.next == &mSentinel);
     }
 
     template<typename node_t>
     void List<node_t>::clear() {
-        auto* n = mStartNode.next;
-        while (n != &mEndNode) {
+        auto* n = mSentinel.next;
+        while (n != &mSentinel) {
             auto* t = n;
             n = n->next;
             t->remove();
@@ -304,12 +306,12 @@ namespace ulink {
 
     template<typename node_t>
     void List<node_t>::push_front(reference node) {
-        insertAfter(mStartNode, node);
+        insertAfter(mSentinel, node);
     }
 
     template<typename node_t>
     void List<node_t>::push_back(reference node) {
-        insertBefore(mEndNode, node);
+        insertBefore(mSentinel, node);
     }
 
     template<typename node_t>
@@ -320,8 +322,8 @@ namespace ulink {
         }
 
         // splice the whole "other" range before the target position
-        auto* first = other.mStartNode.next;
-        auto* last = other.mEndNode.prev;
+        auto* first = other.mSentinel.next;
+        auto* last = other.mSentinel.prev;
         auto* posNode = pos.mNode;
 
         // hook other range before posNode
@@ -332,8 +334,8 @@ namespace ulink {
         posNode->prev = last;
 
         // leave "other" empty
-        other.mStartNode.next = &other.mEndNode;
-        other.mEndNode.prev = &other.mStartNode;
+        other.mSentinel.next = &other.mSentinel;
+        other.mSentinel.prev = &other.mSentinel;
     }
 
     template<typename node_t>
@@ -393,7 +395,7 @@ namespace ulink {
         if (empty()) {
             return;
         }
-        mStartNode.next->remove();
+        mSentinel.next->remove();
     }
 
     template<typename node_t>
@@ -401,7 +403,7 @@ namespace ulink {
         if (empty()) {
             return;
         }
-        mEndNode.prev->remove();
+        mSentinel.prev->remove();
     }
 
     template<typename node_t>
@@ -415,7 +417,7 @@ namespace ulink {
     void List<node_t>::insert_after(iterator pos, reference node) {
 
         if (pos == end()) {
-            insertBefore(mEndNode, node);
+            insertBefore(mSentinel, node);
         }
         else {
             insertAfter(*pos.mNode, node);
@@ -493,15 +495,12 @@ namespace ulink {
     template<typename T>
     void Node<T>::remove() {
 
+        // prev and next are either both set or both null
         if (prev) {
             prev->next = next;
-        }
-
-        if (next) {
             next->prev = prev;
+            prev = next = nullptr;
         }
-
-        prev = next = nullptr;
     }
 
     template<typename T>
