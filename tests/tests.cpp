@@ -12,8 +12,8 @@ TEST_CASE("empty_and_push") {
 
     CHECK(list.empty());
     CHECK(list.size() == 0);
-    // 2 sentinel nodes, each holding prev + next : no vtable pointer.
-    CHECK(sizeof(list) == 4 * sizeof(uintptr_t));
+    // 1 circular sentinel node holding prev + next : no vtable pointer.
+    CHECK(sizeof(list) == 2 * sizeof(uintptr_t));
 
     Element e1;
     Element e2;
@@ -23,7 +23,7 @@ TEST_CASE("empty_and_push") {
     list.push_back(e1);
     CHECK(!list.empty());
     CHECK(list.size() == 1);
-    CHECK(sizeof(list) == 4 * sizeof(uintptr_t));
+    CHECK(sizeof(list) == 2 * sizeof(uintptr_t));
 
     list.push_back(e2);
     CHECK(list.size() == 2);
@@ -242,8 +242,8 @@ TEST_CASE("polymorphic_node") {
 
     ulink::List<PolyElement> list;
 
-    // the node carries the vtable pointer, the sentinels do not
-    CHECK(sizeof(list) == 4 * sizeof(uintptr_t));
+    // the node carries the vtable pointer, the sentinel does not
+    CHECK(sizeof(list) == 2 * sizeof(uintptr_t));
     CHECK(sizeof(PolyElement) > sizeof(ulink::Node<PolyElement>));
 
     PolyElement e1(1), e2(2), e3(3);
