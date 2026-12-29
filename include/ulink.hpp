@@ -141,6 +141,14 @@ namespace ulink {
         void insert_before(iterator pos, reference node);
         void insert_after(iterator pos, reference node);
 
+        void insert_sorted(reference node);
+        template<typename compare_t>
+        void insert_sorted(reference node, compare_t comp);
+
+        void merge(List& other);
+        template<typename compare_t>
+        void merge(List& other, compare_t comp);
+
         void erase(iterator pos);
 
         ~List() { clear(); }
@@ -423,6 +431,80 @@ namespace ulink {
             insertAfter(*pos.mNode, node);
         }
 
+    }
+
+    template<typename node_t>
+    void List<node_t>::insert_sorted(reference node) {
+        insert_sorted(node, [](const_reference a, const_reference b) { return a < b; });
+    }
+
+    template<typename node_t>
+    template<typename compare_t>
+    void List<node_t>::insert_sorted(reference node, compare_t comp) {
+
+        // unlinked first, so that the walk can't meet the node itself
+        node.remove();
+
+        const_reference value = node;
+        auto* pos = mSentinel.prev;
+
+        while (pos != &mSentinel && comp(value, static_cast<const_reference>(*pos))) {
+            pos = pos->prev;
+        }
+
+        insertAfter(*pos, node);
+    }
+
+    template<typename node_t>
+    void List<node_t>::merge(List<node_t>& other) {
+        merge(other, [](const_reference a, const_reference b) { return a < b; });
+    }
+
+    template<typename node_t>
+    template<typename compare_t>
+    void List<node_t>::merge(List<node_t>& other, compare_t comp) {
+
+        if (&other == this || other.empty()) {
+            return;
+        }
+
+        const auto isBefore = [&comp](const Node<node_t>* a, const Node<node_t>* b) {
+            return comp(static_cast<const_reference>(*a), static_cast<const_reference>(*b));
+        };
+
+        // other goes after this list
+        if (empty() || !isBefore(other.mSentinel.next, mSentinel.prev)) {
+            splice(end(), other);
+            return;
+        }
+
+        auto* pos = mSentinel.next;
+
+        while (!other.empty()) {
+
+            auto* first = other.mSentinel.next;
+
+            while (pos != &mSentinel && !isBefore(first, pos)) {
+                pos = pos->next;
+            }
+
+            if (pos == &mSentinel) {
+                splice(end(), other);
+                return;
+            }
+
+            // move the whole run of nodes going before pos at once
+            auto* last = first->next;
+
+            while (last != &other.mSentinel && isBefore(last, pos)) {
+                last = last->next;
+            }
+
+            splice(iterator(pos), other, iterator(first), iterator(last));
+
+            // the next node of other is known not to go before pos
+            pos = pos->next;
+        }
     }
 
     template<typename node_t>

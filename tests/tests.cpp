@@ -1,5 +1,9 @@
+#include <algorithm>
+#include <initializer_list>
 #include <iostream>
+#include <random>
 #include <utility>
+#include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
@@ -338,4 +342,205 @@ TEST_CASE("const_iterator_conversion") {
     CHECK((*it).value == 2);
     ++it;
     CHECK(it == list.end());
+}
+
+namespace {
+
+    // id tells apart the elements of equal key
+    struct SortedElement : ulink::Node<SortedElement> {
+        SortedElement(int inKey, int inID = 0) : key(inKey), id(inID) {}
+        bool operator<(const SortedElement& other) const { return key < other.key; }
+        int key;
+        int id;
+    };
+
+    using sorted_list_t = ulink::List<SortedElement>;
+    using content_t = std::vector<std::pair<int, int>>;
+
+    bool isGreater(const SortedElement& a, const SortedElement& b) { return a.key > b.key; }
+
+    // reads the list forward, and checks that the backward links agree
+    content_t contentOf(const sorted_list_t& list) {
+        content_t forward;
+        for (const auto& e : list) {
+            forward.emplace_back(e.key, e.id);
+        }
+        content_t backward;
+        for (auto it = list.rbegin(); it != list.rend(); ++it) {
+            backward.emplace_back(it->key, it->id);
+        }
+        std::reverse(backward.begin(), backward.end());
+        CHECK(forward == backward);
+        return forward;
+    }
+
+}
+
+TEST_CASE("insert_sorted") {
+
+    sorted_list_t list;
+    SortedElement e1(1), e2(2), e3(3), e4(4);
+
+    SUBCASE("front, middle and back") {
+        list.insert_sorted(e3); // empty list
+        list.insert_sorted(e1); // front
+        list.insert_sorted(e4); // back
+        list.insert_sorted(e2); // middle
+        CHECK(contentOf(list) == content_t { {1, 0}, {2, 0}, {3, 0}, {4, 0} });
+    }
+
+    SUBCASE("custom comparator") {
+        for (auto* e : { &e2, &e4, &e1, &e3 }) {
+            list.insert_sorted(*e, isGreater);
+        }
+        CHECK(contentOf(list) == content_t { {4, 0}, {3, 0}, {2, 0}, {1, 0} });
+    }
+
+    SUBCASE("equivalent elements keep their insertion order") {
+        SortedElement a(2, 1), b(2, 2);
+        for (auto* e : { &e3, &e2, &a, &e1, &b }) {
+            list.insert_sorted(*e);
+        }
+        CHECK(contentOf(list) == content_t { {1, 0}, {2, 0}, {2, 1}, {2, 2}, {3, 0} });
+    }
+
+    SUBCASE("a linked node is moved to its new position") {
+        for (auto* e : { &e1, &e2, &e3 }) {
+            list.insert_sorted(*e);
+        }
+        e1.key = 5;
+        list.insert_sorted(e1);
+        CHECK(contentOf(list) == content_t { {2, 0}, {3, 0}, {5, 0} });
+        e1.key = 0;
+        list.insert_sorted(e1);
+        CHECK(contentOf(list) == content_t { {0, 0}, {2, 0}, {3, 0} });
+        // unchanged key
+        list.insert_sorted(e2);
+        CHECK(contentOf(list) == content_t { {0, 0}, {2, 0}, {3, 0} });
+    }
+
+    SUBCASE("a node of another list leaves it") {
+        sorted_list_t other;
+        other.push_back(e1);
+        other.push_back(e2);
+        list.insert_sorted(e1);
+        CHECK(contentOf(list) == content_t { {1, 0} });
+        CHECK(contentOf(other) == content_t { {2, 0} });
+    }
+}
+
+TEST_CASE("merge") {
+
+    sorted_list_t list;
+    sorted_list_t other;
+
+    SortedElement a1(1, 1), a3(3, 1), a5(5, 1);
+    SortedElement b1(1, 2), b2(2, 2), b3(3, 2), b4(4, 2), b6(6, 2);
+
+    const auto fill = [](sorted_list_t& l, std::initializer_list<SortedElement*> elements) {
+        for (auto* e : elements) {
+            l.push_back(*e);
+        }
+    };
+
+    SUBCASE("both empty") {
+        list.merge(other);
+        CHECK(list.empty());
+    }
+
+    SUBCASE("into an empty list") {
+        fill(other, { &b1, &b2 });
+        list.merge(other);
+        CHECK(contentOf(list) == content_t { {1, 2}, {2, 2} });
+    }
+
+    SUBCASE("from an empty list") {
+        fill(list, { &a1, &a3 });
+        list.merge(other);
+        CHECK(contentOf(list) == content_t { {1, 1}, {3, 1} });
+    }
+
+    SUBCASE("with itself") {
+        fill(list, { &a1, &a3 });
+        list.merge(list);
+        CHECK(contentOf(list) == content_t { {1, 1}, {3, 1} });
+    }
+
+    SUBCASE("other goes last") {
+        fill(list, { &a1, &a3 });
+        fill(other, { &b3, &b4 });
+        list.merge(other);
+        CHECK(contentOf(list) == content_t { {1, 1}, {3, 1}, {3, 2}, {4, 2} });
+    }
+
+    SUBCASE("other goes first") {
+        fill(list, { &a3, &a5 });
+        fill(other, { &b1, &b2 });
+        list.merge(other);
+        CHECK(contentOf(list) == content_t { {1, 2}, {2, 2}, {3, 1}, {5, 1} });
+    }
+
+    SUBCASE("the last of other is equivalent to the first of the list") {
+        fill(list, { &a3, &a5 });
+        fill(other, { &b1, &b3 });
+        list.merge(other);
+        CHECK(contentOf(list) == content_t { {1, 2}, {3, 1}, {3, 2}, {5, 1} });
+    }
+
+    SUBCASE("interleaved") {
+        fill(list, { &a1, &a3, &a5 });
+        fill(other, { &b1, &b2, &b3, &b4, &b6 });
+        list.merge(other);
+        CHECK(contentOf(list) == content_t {
+            {1, 1}, {1, 2}, {2, 2}, {3, 1}, {3, 2}, {4, 2}, {5, 1}, {6, 2}
+        });
+    }
+
+    SUBCASE("custom comparator") {
+        fill(list, { &a5, &a3, &a1 });
+        fill(other, { &b6, &b3, &b2 });
+        list.merge(other, isGreater);
+        CHECK(contentOf(list) == content_t {
+            {6, 2}, {5, 1}, {3, 1}, {3, 2}, {2, 2}, {1, 1}
+        });
+    }
+
+    CHECK(other.empty());
+    CHECK(contentOf(other).empty());
+}
+
+TEST_CASE("insert_sorted_and_merge_match_stable_sort") {
+
+    std::mt19937 rng(1234);
+
+    for (int round = 0; round < 500; ++round) {
+
+        // few distinct keys, so that equivalent elements are common
+        const std::size_t sizeA = rng() % 12;
+        const std::size_t sizeB = rng() % 12;
+
+        std::vector<SortedElement> nodes;
+        nodes.reserve(sizeA + sizeB);
+        content_t expected;
+
+        sorted_list_t list;
+        sorted_list_t other;
+
+        for (std::size_t i = 0; i < sizeA + sizeB; ++i) {
+            nodes.emplace_back(static_cast<int>(rng() % 6), static_cast<int>(i));
+            expected.emplace_back(nodes.back().key, nodes.back().id);
+            (i < sizeA ? list : other).insert_sorted(nodes.back());
+        }
+
+        std::stable_sort(
+            expected.begin(),
+            expected.end(),
+            [](const auto& a, const auto& b) { return a.first < b.first; }
+        );
+
+        list.merge(other);
+
+        CHECK(contentOf(list) == expected);
+        CHECK(other.empty());
+    }
 }
